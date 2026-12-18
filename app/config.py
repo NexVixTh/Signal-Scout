@@ -5,6 +5,10 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
     database_url: str = "sqlite:///./signalscout.db"
+    auth_required: bool = False
+    app_password: str = ""
+    app_session_secret: str = ""
+    session_cookie_secure: bool = False
     tavily_api_key: str = ""
     ollama_model: str = "qwen2.5:3b"
     ollama_host: str = "http://localhost:11434"

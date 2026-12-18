@@ -70,6 +70,9 @@ a { color: inherit; }
 .status-pulse { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
 .running .status-pulse { animation: pulse 1.5s ease-out infinite; }
 .step-nav { display: flex; min-height: 68px; align-items: stretch; gap: 6px; }
+.logout-form { flex: 0 0 auto; }
+.logout-form button { padding: 7px 10px; border: 1px solid var(--border); border-radius: 6px; background: white; color: var(--secondary); font-size: 12px; font-weight: 600; }
+.logout-form button:hover { border-color: #cbd5e1; color: var(--ink); }
 .step-link { position: relative; padding: 0 12px; border: 0; background: transparent; color: var(--secondary); font-size: 13px; font-weight: 500; white-space: nowrap; transition: color 180ms ease; }
 .step-link:hover { color: var(--ink); }
 .step-link.active { color: var(--green-dark); font-weight: 600; }

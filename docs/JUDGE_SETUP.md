@@ -1,6 +1,6 @@
 # No-cost judge setup
 
-This is a local test environment; no deployed demo is currently available. All API credentials remain on the judge's machine in `.env`.
+Use the [hosted deployment guide](DEPLOYMENT.md) for the password-protected Railway demo. This remains a local test environment if no hosted instance is published. All local API credentials remain on the judge's machine in `.env`.
 
 ## Requirements
 

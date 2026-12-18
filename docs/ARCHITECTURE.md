@@ -3,7 +3,8 @@
 ```mermaid
 flowchart LR
     Founder[Founder] -->|Startup profile| UI[Vanilla HTML/CSS/JS]
-    UI -->|FastAPI REST| API[FastAPI]
+    UI -->|Shared password session| Gate[Password gate]
+    Gate -->|FastAPI REST| API[FastAPI]
     API --> Run[Background research run]
     Run --> Query[Six deterministic search queries]
     Query -->|Basic search; country| Tavily[Tavily free tier]
@@ -36,6 +37,7 @@ flowchart LR
 
 ## Data boundaries
 
+- The hosted judge demo places one shared password gate before the UI and API. All authenticated users share one SQLite workspace; it is not a multi-user account system.
 - Startup profile, search queries, run events, source cache, claims, matches, decisions, and drafts are stored in local SQLite.
 - Tavily receives six queries per run. Jina Reader receives a page URL only when Tavily content is too short.
 - The selected model provider receives the startup profile and bounded source excerpt. Ollama runs locally; hosted fallback providers receive that data only when called.

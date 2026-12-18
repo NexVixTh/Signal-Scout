@@ -83,6 +83,7 @@ The interactive API reference is available at `/docs`.
 
 - [Devpost project-page draft](docs/DEVPOST_DRAFT.md)
 - [No-cost judge setup](docs/JUDGE_SETUP.md)
+- [Hosted deployment guide](docs/DEPLOYMENT.md)
 - [Architecture diagram](docs/ARCHITECTURE.md)
 - [AI disclosure](docs/AI_DISCLOSURE.md)
 - [Time-saved report](docs/TIME_SAVED.md)
