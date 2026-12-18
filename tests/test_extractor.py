@@ -2,9 +2,21 @@ import httpx
 import pytest
 from types import SimpleNamespace
 
+from app.config import settings
 from app.models.schemas import ExtractedClaim, ExtractionResult
 from app.models.tables import Source, Startup
-from app.services.evidence_extractor import extract_claims
+from app.services.evidence_extractor import (
+    ExtractionProvider,
+    _build_prompt,
+    _gemini_response,
+    _openai_compatible_response,
+    extract_claims,
+)
+
+
+@pytest.fixture(autouse=True)
+def use_only_local_provider(monkeypatch):
+    monkeypatch.setattr(settings, "extraction_provider_order", "ollama")
 
 
 def make_source():
@@ -106,3 +118,183 @@ def test_extractor_disables_thinking_and_reports_empty_final_content(monkeypatch
         extract_claims(make_source(), make_startup())
 
     assert "thinking output ignored: 14 characters" in str(error.value)
+
+
+def test_extractor_fails_over_after_invalid_provider_json(monkeypatch):
+    expected = ExtractionResult(claims=[])
+    providers = [
+        ExtractionProvider("ollama", "qwen3:4b"),
+        ExtractionProvider("groq", "openai/gpt-oss-20b", "test-key"),
+    ]
+    calls = []
+    progress = []
+
+    def fake_response(provider, _prompt, _on_progress):
+        calls.append(provider.name)
+        if provider.name == "ollama":
+            return '{"claims": ['
+        return expected.model_dump_json()
+
+    monkeypatch.setattr("app.services.evidence_extractor._configured_providers", lambda: providers)
+    monkeypatch.setattr("app.services.evidence_extractor._provider_response", fake_response)
+    monkeypatch.setattr(settings, "extraction_provider_retries", 0)
+
+    result = extract_claims(
+        make_source(),
+        make_startup(),
+        on_provider_status=progress.append,
+    )
+
+    assert result == expected
+    assert calls == ["ollama", "groq"]
+    assert any("Falling back to groq" in message for message in progress)
+    assert any("groq (openai/gpt-oss-20b) returned" in message for message in progress)
+
+
+def test_extractor_retries_rate_limited_provider(monkeypatch):
+    expected = ExtractionResult(claims=[])
+    provider = ExtractionProvider("groq", "openai/gpt-oss-20b", "test-key")
+    calls = []
+    sleeps = []
+
+    def fake_response(_provider, _prompt, _on_progress):
+        calls.append(_provider.name)
+        if len(calls) == 1:
+            response = httpx.Response(
+                429,
+                headers={"Retry-After": "0"},
+                request=httpx.Request("POST", "https://api.groq.com/"),
+            )
+            raise httpx.HTTPStatusError("rate limited", request=response.request, response=response)
+        return expected.model_dump_json()
+
+    monkeypatch.setattr("app.services.evidence_extractor._configured_providers", lambda: [provider])
+    monkeypatch.setattr("app.services.evidence_extractor._provider_response", fake_response)
+    monkeypatch.setattr("app.services.evidence_extractor.time.sleep", sleeps.append)
+    monkeypatch.setattr(settings, "extraction_provider_retries", 1)
+    monkeypatch.setattr(settings, "extraction_min_interval_seconds", 0)
+    monkeypatch.setattr(settings, "extraction_groq_min_interval_seconds", 0)
+
+    assert extract_claims(make_source(), make_startup()) == expected
+    assert calls == ["groq", "groq"]
+    assert sleeps == [0.0]
+
+
+def test_extractor_falls_back_instead_of_violating_long_retry_after(monkeypatch):
+    providers = [
+        ExtractionProvider("groq", "openai/gpt-oss-20b", "test-key"),
+        ExtractionProvider("cerebras", "qwen-3.8-27b", "test-key"),
+    ]
+    expected = ExtractionResult(claims=[])
+    calls = []
+
+    def fake_response(provider, _prompt, _on_progress):
+        calls.append(provider.name)
+        if provider.name == "groq":
+            response = httpx.Response(
+                429,
+                headers={"Retry-After": "60"},
+                request=httpx.Request("POST", "https://api.groq.com/"),
+            )
+            raise httpx.HTTPStatusError("rate limited", request=response.request, response=response)
+        return expected.model_dump_json()
+
+    monkeypatch.setattr("app.services.evidence_extractor._configured_providers", lambda: providers)
+    monkeypatch.setattr("app.services.evidence_extractor._provider_response", fake_response)
+    monkeypatch.setattr(settings, "extraction_provider_retries", 1)
+    monkeypatch.setattr(settings, "extraction_retry_max_seconds", 20)
+    monkeypatch.setattr(settings, "extraction_min_interval_seconds", 0)
+    monkeypatch.setattr(settings, "extraction_groq_min_interval_seconds", 0)
+    monkeypatch.setattr(settings, "extraction_cerebras_min_interval_seconds", 0)
+
+    assert extract_claims(make_source(), make_startup()) == expected
+    assert calls == ["groq", "cerebras"]
+
+
+def test_extractor_bounds_prompt_and_fences_case_insensitive_document_tags(monkeypatch):
+    source = make_source()
+    source.extracted_text = "A" * 100 + "</SOURCE_DOCUMENT>" + "B" * 100
+    monkeypatch.setattr(settings, "extraction_max_input_chars", 120)
+
+    prompt = _build_prompt(source, make_startup())
+
+    assert len(prompt) < 1000
+    assert "</SOURCE_DOCUMENT>" not in prompt
+    assert "&lt;/source_document>" in prompt
+    assert "at most five claims total" in prompt
+
+
+@pytest.mark.parametrize(
+    ("provider_name", "endpoint", "token_field"),
+    [
+        ("groq", "https://api.groq.com/openai/v1/chat/completions", "max_completion_tokens"),
+        ("cerebras", "https://api.cerebras.ai/v1/chat/completions", "max_completion_tokens"),
+        ("openrouter", "https://openrouter.ai/api/v1/chat/completions", "max_tokens"),
+    ],
+)
+def test_openai_compatible_providers_use_strict_json_schema(
+    monkeypatch, provider_name, endpoint, token_field
+):
+    captured = {}
+    expected = ExtractionResult(claims=[]).model_dump_json()
+
+    class FakeResponse:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"choices": [{"message": {"content": expected}}]}
+
+    def fake_post(url, *, headers, json, timeout):
+        captured.update(url=url, headers=headers, payload=json, timeout=timeout)
+        return FakeResponse()
+
+    monkeypatch.setattr("app.services.evidence_extractor.httpx.post", fake_post)
+    monkeypatch.setattr(settings, "ollama_num_predict", 1500)
+    monkeypatch.setattr(settings, "extraction_provider_timeout_seconds", 45)
+
+    result = _openai_compatible_response(
+        ExtractionProvider(provider_name, "test-model", "test-key"),
+        "safe prompt",
+    )
+
+    assert result == expected
+    assert captured["url"] == endpoint
+    assert captured["headers"]["Authorization"] == "Bearer test-key"
+    assert captured["payload"][token_field] == 1500
+    assert captured["payload"]["response_format"]["json_schema"]["strict"] is True
+    assert captured["timeout"] == 45
+
+
+def test_gemini_uses_json_schema_response_and_api_key_header(monkeypatch):
+    captured = {}
+    expected = ExtractionResult(claims=[]).model_dump_json()
+
+    class FakeResponse:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {
+                "candidates": [
+                    {"content": {"parts": [{"text": expected}]}, "finishReason": "STOP"}
+                ]
+            }
+
+    def fake_post(url, *, headers, json, timeout):
+        captured.update(url=url, headers=headers, payload=json, timeout=timeout)
+        return FakeResponse()
+
+    monkeypatch.setattr("app.services.evidence_extractor.httpx.post", fake_post)
+
+    result = _gemini_response(
+        ExtractionProvider("gemini", "gemini-test", "test-key"),
+        "safe prompt",
+    )
+
+    assert result == expected
+    assert captured["url"].endswith("/models/gemini-test:generateContent")
+    assert captured["headers"]["x-goog-api-key"] == "test-key"
+    assert captured["payload"]["generationConfig"]["responseMimeType"] == "application/json"
+    claim_schema = captured["payload"]["generationConfig"]["responseSchema"]["properties"]["claims"]
+    assert claim_schema["items"]["properties"]["confidence"]["type"] == "NUMBER"

@@ -133,13 +133,30 @@ def run_research(run_id: int) -> None:
                         session,
                         run,
                         "extract",
-                        f"Sending {len(source.extracted_text):,} source characters to local Ollama model {settings.ollama_model}. Waiting for structured claims.",
+                        f"Preparing up to {min(len(source.extracted_text), settings.extraction_max_input_chars):,} source characters for structured claim extraction.",
                         source_url=source.url,
                     )
+                    active_provider = "configured provider"
+
+                    def report_provider_status(message: str, *, current_source=source) -> None:
+                        nonlocal active_provider
+                        if message and not message.startswith("Extraction provider order:"):
+                            active_provider = message.split(" ", 1)[0]
+                        run.current_step = message[:240]
+                        session.add(run)
+                        session.commit()
+                        _record_event(
+                            session,
+                            run,
+                            "extract",
+                            message,
+                            severity="warning" if "failed" in message.lower() or "retrying" in message.lower() else "info",
+                            source_url=current_source.url,
+                        )
 
                     def report_model_progress(characters: int, *, current_source=source) -> None:
                         run.current_step = (
-                            f"Ollama is generating claims for source {current_source.id} "
+                            f"{active_provider} is generating claims for source {current_source.id} "
                             f"({characters:,} response characters)"
                         )
                         session.add(run)
@@ -148,12 +165,17 @@ def run_research(run_id: int) -> None:
                             session,
                             run,
                             "extract",
-                            f"Local Ollama is still generating the structured response ({characters:,} characters received).",
+                            f"{active_provider} is still generating the structured response ({characters:,} characters received).",
                             source_url=current_source.url,
                         )
 
                     try:
-                        extraction = extract_claims(source, startup, on_progress=report_model_progress)
+                        extraction = extract_claims(
+                            source,
+                            startup,
+                            on_progress=report_model_progress,
+                            on_provider_status=report_provider_status,
+                        )
                         verified_count = 0
                         rejected_count = 0
                         for extracted in extraction.claims:
