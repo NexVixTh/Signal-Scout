@@ -25,7 +25,7 @@ class Settings(BaseSettings):
     gemini_api_key: str = ""
     gemini_model: str = "gemini-2.5-flash"
     openrouter_api_key: str = ""
-    openrouter_model: str = "liquid/lfm3-1.7b:free"
+    openrouter_model: str = "liquid/lfm-3-1.7b:free"
     request_timeout_seconds: float = 10.0
     max_source_chars: int = 200_000
 

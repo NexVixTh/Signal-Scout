@@ -26,6 +26,8 @@ uvicorn app.main:app --reload --log-config log_config.json
 
 Open [http://127.0.0.1:8000](http://127.0.0.1:8000). Configuration can also be supplied through environment variables or a local `.env` file (keep that file private and out of version control). Provider keys are optional; only providers with a configured key are called. Source text and the startup profile are sent to enabled hosted providers, so leave those keys unset if you require local-only processing. Free quotas and billing terms vary by account and model; verify them with each provider before enabling a hosted fallback. For a non-reloading local launch, `python main.py` starts the same FastAPI application.
 
+To test local-first extraction, install an Ollama model and set `OLLAMA_MODEL=qwen2.5:3b` with `EXTRACTION_PROVIDER_ORDER=ollama,groq,openrouter,gemini`. Restart SignalScout after changing `.env`; hosted providers are used only if earlier providers fail.
+
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `DATABASE_URL` | `sqlite:///./signalscout.db` | SQLModel database URL |
@@ -46,7 +48,7 @@ Open [http://127.0.0.1:8000](http://127.0.0.1:8000). Configuration can also be s
 | `EXTRACTION_OPENROUTER_MIN_INTERVAL_SECONDS` | `3` | Conservative OpenRouter free-model request spacing; adjust to your key/model quota |
 | `GEMINI_API_KEY` / `GEMINI_MODEL` | unset / `gemini-2.5-flash` | Optional Google Gemini structured-output provider |
 | `GROQ_API_KEY` / `GROQ_MODEL` | unset / `openai/gpt-oss-20b` | Optional Groq structured-output provider |
-| `OPENROUTER_API_KEY` / `OPENROUTER_MODEL` | unset / `liquid/lfm3-1.7b:free` | Optional OpenRouter provider; choose an available model that supports JSON-schema output |
+| `OPENROUTER_API_KEY` / `OPENROUTER_MODEL` | unset / `liquid/lfm-3-1.7b:free` | Optional OpenRouter provider; choose an available model that supports JSON-schema output |
 | `REQUEST_TIMEOUT_SECONDS` | `10` | Reader request timeout |
 | `MAX_SOURCE_CHARS` | `200000` | Maximum retained source text |
 

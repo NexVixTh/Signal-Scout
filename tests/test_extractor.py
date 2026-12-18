@@ -2,7 +2,7 @@ import httpx
 import pytest
 from types import SimpleNamespace
 
-from app.config import settings
+from app.config import Settings, settings
 from app.models.schemas import ExtractedClaim, ExtractionResult
 from app.models.tables import Source, Startup
 from app.services.evidence_extractor import (
@@ -52,6 +52,10 @@ def test_configured_provider_order_is_groq_openrouter_then_gemini(monkeypatch):
     providers = _configured_providers()
 
     assert [provider.name for provider in providers] == ["groq", "openrouter", "gemini"]
+
+
+def test_openrouter_default_uses_a_valid_model_id():
+    assert Settings(_env_file=None).openrouter_model == "liquid/lfm-3-1.7b:free"
 
 
 def test_extractor_streams_and_validates_structured_output(monkeypatch):
@@ -136,7 +140,7 @@ def test_extractor_fails_over_after_invalid_provider_json(monkeypatch):
     expected = ExtractionResult(claims=[])
     providers = [
         ExtractionProvider("groq", "openai/gpt-oss-20b", "groq-test-key"),
-        ExtractionProvider("openrouter", "liquid/lfm3-1.7b:free", "openrouter-test-key"),
+        ExtractionProvider("openrouter", "liquid/lfm-3-1.7b:free", "openrouter-test-key"),
     ]
     calls = []
     progress = []
@@ -160,7 +164,7 @@ def test_extractor_fails_over_after_invalid_provider_json(monkeypatch):
     assert result == expected
     assert calls == ["groq", "openrouter"]
     assert any("Falling back to openrouter" in message for message in progress)
-    assert any("openrouter (liquid/lfm3-1.7b:free) returned" in message for message in progress)
+    assert any("openrouter (liquid/lfm-3-1.7b:free) returned" in message for message in progress)
 
 
 def test_extractor_retries_rate_limited_provider(monkeypatch):
@@ -195,7 +199,7 @@ def test_extractor_retries_rate_limited_provider(monkeypatch):
 def test_extractor_falls_back_instead_of_violating_long_retry_after(monkeypatch):
     providers = [
         ExtractionProvider("groq", "openai/gpt-oss-20b", "test-key"),
-        ExtractionProvider("openrouter", "liquid/lfm3-1.7b:free", "test-key"),
+        ExtractionProvider("openrouter", "liquid/lfm-3-1.7b:free", "test-key"),
     ]
     expected = ExtractionResult(claims=[])
     calls = []
