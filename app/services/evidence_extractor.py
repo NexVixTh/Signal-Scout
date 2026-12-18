@@ -38,7 +38,6 @@ def _configured_providers() -> list[ExtractionProvider]:
         "ollama": ("ollama_model", ""),
         "groq": ("groq_model", "groq_api_key"),
         "gemini": ("gemini_model", "gemini_api_key"),
-        "cerebras": ("cerebras_model", "cerebras_api_key"),
         "openrouter": ("openrouter_model", "openrouter_api_key"),
     }
     providers = []
@@ -234,7 +233,6 @@ def _openai_compatible_response(
 ) -> str:
     endpoint = {
         "groq": "https://api.groq.com/openai/v1/chat/completions",
-        "cerebras": "https://api.cerebras.ai/v1/chat/completions",
         "openrouter": "https://openrouter.ai/api/v1/chat/completions",
     }[provider.name]
     payload: dict[str, Any] = {

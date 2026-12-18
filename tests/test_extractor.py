@@ -183,7 +183,7 @@ def test_extractor_retries_rate_limited_provider(monkeypatch):
 def test_extractor_falls_back_instead_of_violating_long_retry_after(monkeypatch):
     providers = [
         ExtractionProvider("groq", "openai/gpt-oss-20b", "test-key"),
-        ExtractionProvider("cerebras", "qwen-3.8-27b", "test-key"),
+        ExtractionProvider("openrouter", "liquid/lfm3-1.7b:free", "test-key"),
     ]
     expected = ExtractionResult(claims=[])
     calls = []
@@ -205,10 +205,10 @@ def test_extractor_falls_back_instead_of_violating_long_retry_after(monkeypatch)
     monkeypatch.setattr(settings, "extraction_retry_max_seconds", 20)
     monkeypatch.setattr(settings, "extraction_min_interval_seconds", 0)
     monkeypatch.setattr(settings, "extraction_groq_min_interval_seconds", 0)
-    monkeypatch.setattr(settings, "extraction_cerebras_min_interval_seconds", 0)
+    monkeypatch.setattr(settings, "extraction_openrouter_min_interval_seconds", 0)
 
     assert extract_claims(make_source(), make_startup()) == expected
-    assert calls == ["groq", "cerebras"]
+    assert calls == ["groq", "openrouter"]
 
 
 def test_extractor_bounds_prompt_and_fences_case_insensitive_document_tags(monkeypatch):
@@ -228,7 +228,6 @@ def test_extractor_bounds_prompt_and_fences_case_insensitive_document_tags(monke
     ("provider_name", "endpoint", "token_field"),
     [
         ("groq", "https://api.groq.com/openai/v1/chat/completions", "max_completion_tokens"),
-        ("cerebras", "https://api.cerebras.ai/v1/chat/completions", "max_completion_tokens"),
         ("openrouter", "https://openrouter.ai/api/v1/chat/completions", "max_tokens"),
     ],
 )
