@@ -15,8 +15,15 @@ from pydantic import ValidationError
 from app.config import settings
 from app.models.schemas import ExtractionResult
 from app.models.tables import Source, Startup
+from app.services.evidence_validator import verify_claim_source
 
 logger = logging.getLogger(__name__)
+
+_FREE_HOSTED_MODELS = {
+    "groq": "openai/gpt-oss-20b",
+    "gemini": "gemini-2.5-flash",
+    "openrouter": "liquid/lfm-3-1.7b:free",
+}
 
 _rate_lock = threading.Lock()
 _provider_next_slot: dict[str, float] = {}
@@ -49,10 +56,17 @@ def _configured_providers() -> list[ExtractionProvider]:
         api_key = getattr(settings, key_field) if key_field else ""
         if name != "ollama" and not api_key:
             continue
+        model = getattr(settings, model_field)
+        allowed_model = _FREE_HOSTED_MODELS.get(name)
+        if allowed_model and model != allowed_model:
+            raise RuntimeError(
+                f"{name} model '{model}' is blocked by the free-access runtime policy; "
+                f"the permitted model is '{allowed_model}'."
+            )
         providers.append(
             ExtractionProvider(
                 name=name,
-                model=getattr(settings, model_field),
+                model=model,
                 api_key=api_key,
             )
         )
@@ -449,6 +463,15 @@ def extract_claims(
                 _attempts(provider, prompt, retries, on_progress, on_provider_status)
             )
             result = ExtractionResult.model_validate_json(content)
+            unverified_claims = [
+                claim for claim in result.claims
+                if not verify_claim_source(claim, source.url, source)
+            ]
+            if unverified_claims:
+                raise ValueError(
+                    f"{len(unverified_claims)} of {len(result.claims)} claim(s) failed "
+                    "source URL or exact-quote verification"
+                )
         except ValidationError as exc:
             last_error = exc
             message = _validation_error_description(exc)

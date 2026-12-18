@@ -6,13 +6,13 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     database_url: str = "sqlite:///./signalscout.db"
     tavily_api_key: str = ""
-    ollama_model: str = "llama3.1"
+    ollama_model: str = "qwen2.5:3b"
     ollama_host: str = "http://localhost:11434"
     ollama_timeout_seconds: float = 120.0
     extraction_provider_timeout_seconds: float = 60.0
     ollama_num_predict: int = 2048
     extraction_max_input_chars: int = 30000
-    extraction_provider_order: str = "groq,openrouter,gemini"
+    extraction_provider_order: str = "ollama,gemini,groq,openrouter"
     extraction_provider_retries: int = 2
     extraction_retry_base_seconds: float = 1.0
     extraction_retry_max_seconds: float = 20.0

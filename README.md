@@ -7,38 +7,36 @@ The interface is served by FastAPI using Jinja2, responsive CSS, and vanilla Jav
 ## Requirements
 
 - Python 3.14 or newer
-- A [Tavily API key](https://tavily.com/) for live web search
-- At least one extraction provider key from [Groq](https://console.groq.com/keys), [OpenRouter](https://openrouter.ai/keys), or [Google AI Studio](https://aistudio.google.com/apikey)
+- [Ollama](https://ollama.com/) for open-weight local extraction
+- A [Tavily free-tier API key](https://tavily.com/) for live web search
+- Optional free-tier extraction keys from [Google AI Studio](https://aistudio.google.com/apikey), [Groq](https://console.groq.com/keys), and [OpenRouter](https://openrouter.ai/keys)
 
-Install dependencies and configure credentials:
+Install dependencies and prepare a private environment file:
 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
-$env:TAVILY_API_KEY = "your-tavily-api-key"
-$env:GEMINI_API_KEY = "your-google-ai-studio-key"
-$env:GROQ_API_KEY = "your-groq-key"
-$env:OPENROUTER_API_KEY = "your-openrouter-key"
+Copy-Item .env.example .env
+ollama pull qwen2.5:3b
 uvicorn app.main:app --reload --log-config log_config.json
-
 ```
 
-Open [http://127.0.0.1:8000](http://127.0.0.1:8000). Configuration can also be supplied through environment variables or a local `.env` file (keep that file private and out of version control). Provider keys are optional; only providers with a configured key are called. Source text and the startup profile are sent to enabled hosted providers, so leave those keys unset if you require local-only processing. Free quotas and billing terms vary by account and model; verify them with each provider before enabling a hosted fallback. For a non-reloading local launch, `python main.py` starts the same FastAPI application.
+Open [http://127.0.0.1:8000](http://127.0.0.1:8000). Add a Tavily key from its free plan to `.env`. Extraction works with Ollama alone; cloud providers are optional fallbacks and must use the listed free-access models with free-tier accounts only. Do not enable paid billing, paid credits, or premium subscriptions. If free quotas are exhausted, the providers may return errors and research will continue with the remaining providers or show a failure; the app does not intentionally switch to paid models.
 
-To test local-first extraction, install an Ollama model and set `OLLAMA_MODEL=qwen2.5:3b` with `EXTRACTION_PROVIDER_ORDER=ollama,groq,openrouter,gemini`. Restart SignalScout after changing `.env`; hosted providers are used only if earlier providers fail.
+`.env` is ignored by Git; never commit API keys. `.env.example` contains blank credential fields and the free model allowlist. Startup profile and source text are sent to an enabled hosted provider when local extraction fails; use public, non-confidential information only. For a strictly local LLM run, set `EXTRACTION_PROVIDER_ORDER=ollama` and remove hosted provider keys from `.env`. For a non-reloading local launch, `python main.py` starts the same FastAPI application.
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `DATABASE_URL` | `sqlite:///./signalscout.db` | SQLModel database URL |
 | `TAVILY_API_KEY` | unset | Required for live Tavily searches |
-| `OLLAMA_MODEL` | `llama3.1` | Local extraction model |
+| `OLLAMA_MODEL` | `qwen2.5:3b` | Open-weight local extraction model |
 | `OLLAMA_HOST` | `http://localhost:11434` | Local Ollama endpoint |
 | `OLLAMA_TIMEOUT_SECONDS` | `120` | Maximum wait for a local Ollama extraction request |
 | `EXTRACTION_PROVIDER_TIMEOUT_SECONDS` | `60` | Maximum wait per hosted-provider request before retry or failover |
 | `OLLAMA_NUM_PREDICT` | `2048` | Maximum output tokens, reducing truncated JSON responses |
 | `EXTRACTION_MAX_INPUT_CHARS` | `30000` | Source text sent to each model; all quotes are verified against the full stored source |
-| `EXTRACTION_PROVIDER_ORDER` | `groq,openrouter,gemini` | Provider failover order |
+| `EXTRACTION_PROVIDER_ORDER` | `ollama,gemini,groq,openrouter` | Local-first provider failover order |
 | `EXTRACTION_PROVIDER_RETRIES` | `2` | Retries for timeouts, 429 rate limits, and transient 5xx errors |
 | `EXTRACTION_RETRY_BASE_SECONDS` | `1` | Initial exponential retry delay |
 | `EXTRACTION_RETRY_MAX_SECONDS` | `20` | Maximum retry delay; longer provider `Retry-After` values trigger fallback instead of an early retry |
@@ -46,9 +44,9 @@ To test local-first extraction, install an Ollama model and set `OLLAMA_MODEL=qw
 | `EXTRACTION_GEMINI_MIN_INTERVAL_SECONDS` | `12` | Conservative Gemini free-tier request spacing; adjust to your project quota |
 | `EXTRACTION_GROQ_MIN_INTERVAL_SECONDS` | `2` | Conservative Groq request spacing; adjust to your organization quota |
 | `EXTRACTION_OPENROUTER_MIN_INTERVAL_SECONDS` | `3` | Conservative OpenRouter free-model request spacing; adjust to your key/model quota |
-| `GEMINI_API_KEY` / `GEMINI_MODEL` | unset / `gemini-2.5-flash` | Optional Google Gemini structured-output provider |
-| `GROQ_API_KEY` / `GROQ_MODEL` | unset / `openai/gpt-oss-20b` | Optional Groq structured-output provider |
-| `OPENROUTER_API_KEY` / `OPENROUTER_MODEL` | unset / `liquid/lfm-3-1.7b:free` | Optional OpenRouter provider; choose an available model that supports JSON-schema output |
+| `GEMINI_API_KEY` / `GEMINI_MODEL` | unset / `gemini-2.5-flash` | Optional free-tier Google Gemini provider |
+| `GROQ_API_KEY` / `GROQ_MODEL` | unset / `openai/gpt-oss-20b` | Optional free-tier Groq provider |
+| `OPENROUTER_API_KEY` / `OPENROUTER_MODEL` | unset / `liquid/lfm-3-1.7b:free` | Optional zero-price OpenRouter model |
 | `REQUEST_TIMEOUT_SECONDS` | `10` | Reader request timeout |
 | `MAX_SOURCE_CHARS` | `200000` | Maximum retained source text |
 
@@ -81,11 +79,22 @@ The browser refreshes run status every two seconds with `GET /api/research/{run_
 
 The interactive API reference is available at `/docs`.
 
+## Competition submission kit
+
+- [Devpost project-page draft](docs/DEVPOST_DRAFT.md)
+- [No-cost judge setup](docs/JUDGE_SETUP.md)
+- [Architecture diagram](docs/ARCHITECTURE.md)
+- [AI disclosure](docs/AI_DISCLOSURE.md)
+- [Time-saved report](docs/TIME_SAVED.md)
+- [Human judgment](docs/HUMAN_JUDGMENT.md)
+- [Responsible AI](docs/RESPONSIBLE_AI.md)
+- [Three-minute demo script](docs/DEMO_SCRIPT.md)
+
 ## Security and research limitations
 
 The reader accepts only HTTP(S), resolves hostnames, and rejects private, loopback, link-local, reserved, unspecified, and multicast IP destinations before any page fetch. Reader calls use a bounded timeout, redirects are disabled for Jina retrieval, and extracted page text is capped. Search and extraction failures are logged and surfaced on their research run; results are public-source signals, not investment advice or predictions.
 
-Search quality depends on Tavily availability and extraction quality depends on the configured models and their account-specific quotas. Gemini quotas are project/model-specific, Groq enforces organization/model limits, and OpenRouter free-model limits are separately constrained. The application uses a conservative request interval, but cannot infer or guarantee an account's current RPM/TPM or free quota. Search failures are isolated per query; failed retrievals and unverified claims are not presented as supported evidence. Founder decisions and outreach remain human-controlled.
+Search quality depends on Tavily availability and extraction quality depends on the configured free-tier models and account-specific quotas. The application allowlists the disclosed hosted model IDs but cannot inspect or enforce whether an account has paid billing enabled; operators must use free-tier accounts and disable paid billing. Search failures are isolated per query; failed retrievals and unverified claims are not presented as supported evidence. Fit scores are deterministic alignment signals, not funding predictions. Founder decisions and outreach remain human-controlled.
 
 ## Tests
 

@@ -54,8 +54,26 @@ def test_configured_provider_order_is_groq_openrouter_then_gemini(monkeypatch):
     assert [provider.name for provider in providers] == ["groq", "openrouter", "gemini"]
 
 
+def test_default_provider_order_starts_with_open_weight_local_model(monkeypatch):
+    monkeypatch.delenv("OLLAMA_MODEL", raising=False)
+    monkeypatch.delenv("EXTRACTION_PROVIDER_ORDER", raising=False)
+    defaults = Settings(_env_file=None)
+
+    assert defaults.ollama_model == "qwen2.5:3b"
+    assert defaults.extraction_provider_order == "ollama,gemini,groq,openrouter"
+
+
 def test_openrouter_default_uses_a_valid_model_id():
     assert Settings(_env_file=None).openrouter_model == "liquid/lfm-3-1.7b:free"
+
+
+def test_configured_hosted_provider_rejects_models_outside_free_allowlist(monkeypatch):
+    monkeypatch.setattr(settings, "extraction_provider_order", "openrouter")
+    monkeypatch.setattr(settings, "openrouter_api_key", "openrouter-test-key")
+    monkeypatch.setattr(settings, "openrouter_model", "openai/gpt-4o")
+
+    with pytest.raises(RuntimeError, match="blocked by the free-access runtime policy"):
+        _configured_providers()
 
 
 def test_extractor_streams_and_validates_structured_output(monkeypatch):
@@ -165,6 +183,54 @@ def test_extractor_fails_over_after_invalid_provider_json(monkeypatch):
     assert calls == ["groq", "openrouter"]
     assert any("Falling back to openrouter" in message for message in progress)
     assert any("openrouter (liquid/lfm-3-1.7b:free) returned" in message for message in progress)
+
+
+def test_extractor_fails_over_when_claim_quote_does_not_match_source(monkeypatch):
+    source = make_source()
+    invalid = ExtractionResult(
+        claims=[
+            ExtractedClaim(
+                source_url=source.url,
+                criterion="industry_subsector",
+                value="Fintech",
+                assessment="match",
+                supporting_text="This quote was not in the source.",
+                confidence=0.9,
+            )
+        ]
+    )
+    expected = ExtractionResult(
+        claims=[
+            ExtractedClaim(
+                source_url=source.url,
+                criterion="industry_subsector",
+                value="Fintech",
+                assessment="match",
+                supporting_text=source.extracted_text,
+                confidence=0.9,
+            )
+        ]
+    )
+    providers = [
+        ExtractionProvider("ollama", "qwen2.5:3b"),
+        ExtractionProvider("groq", "openai/gpt-oss-20b", "groq-test-key"),
+    ]
+    calls = []
+    progress = []
+
+    def fake_response(provider, _prompt, _on_progress):
+        calls.append(provider.name)
+        return (invalid if provider.name == "ollama" else expected).model_dump_json()
+
+    monkeypatch.setattr("app.services.evidence_extractor._configured_providers", lambda: providers)
+    monkeypatch.setattr("app.services.evidence_extractor._provider_response", fake_response)
+    monkeypatch.setattr(settings, "extraction_provider_retries", 0)
+
+    result = extract_claims(source, make_startup(), on_provider_status=progress.append)
+
+    assert result == expected
+    assert calls == ["ollama", "groq"]
+    assert any("Falling back to groq" in message for message in progress)
 
 
 def test_extractor_retries_rate_limited_provider(monkeypatch):
