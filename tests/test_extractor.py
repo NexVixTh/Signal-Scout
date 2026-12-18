@@ -8,6 +8,7 @@ from app.models.tables import Source, Startup
 from app.services.evidence_extractor import (
     ExtractionProvider,
     _build_prompt,
+    _configured_providers,
     _gemini_response,
     _openai_compatible_response,
     extract_claims,
@@ -40,6 +41,17 @@ def make_startup():
         geography="India",
         business_model="SaaS",
     )
+
+
+def test_configured_provider_order_is_groq_openrouter_then_gemini(monkeypatch):
+    monkeypatch.setattr(settings, "extraction_provider_order", "groq,openrouter,gemini")
+    monkeypatch.setattr(settings, "groq_api_key", "groq-test-key")
+    monkeypatch.setattr(settings, "openrouter_api_key", "openrouter-test-key")
+    monkeypatch.setattr(settings, "gemini_api_key", "gemini-test-key")
+
+    providers = _configured_providers()
+
+    assert [provider.name for provider in providers] == ["groq", "openrouter", "gemini"]
 
 
 def test_extractor_streams_and_validates_structured_output(monkeypatch):
@@ -123,15 +135,15 @@ def test_extractor_disables_thinking_and_reports_empty_final_content(monkeypatch
 def test_extractor_fails_over_after_invalid_provider_json(monkeypatch):
     expected = ExtractionResult(claims=[])
     providers = [
-        ExtractionProvider("ollama", "qwen3:4b"),
-        ExtractionProvider("groq", "openai/gpt-oss-20b", "test-key"),
+        ExtractionProvider("groq", "openai/gpt-oss-20b", "groq-test-key"),
+        ExtractionProvider("openrouter", "liquid/lfm3-1.7b:free", "openrouter-test-key"),
     ]
     calls = []
     progress = []
 
     def fake_response(provider, _prompt, _on_progress):
         calls.append(provider.name)
-        if provider.name == "ollama":
+        if provider.name == "groq":
             return '{"claims": ['
         return expected.model_dump_json()
 
@@ -146,9 +158,9 @@ def test_extractor_fails_over_after_invalid_provider_json(monkeypatch):
     )
 
     assert result == expected
-    assert calls == ["ollama", "groq"]
-    assert any("Falling back to groq" in message for message in progress)
-    assert any("groq (openai/gpt-oss-20b) returned" in message for message in progress)
+    assert calls == ["groq", "openrouter"]
+    assert any("Falling back to openrouter" in message for message in progress)
+    assert any("openrouter (liquid/lfm3-1.7b:free) returned" in message for message in progress)
 
 
 def test_extractor_retries_rate_limited_provider(monkeypatch):

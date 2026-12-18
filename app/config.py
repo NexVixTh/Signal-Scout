@@ -12,7 +12,7 @@ class Settings(BaseSettings):
     extraction_provider_timeout_seconds: float = 60.0
     ollama_num_predict: int = 2048
     extraction_max_input_chars: int = 30000
-    extraction_provider_order: str = "ollama,gemini,groq,openrouter"
+    extraction_provider_order: str = "groq,openrouter,gemini"
     extraction_provider_retries: int = 2
     extraction_retry_base_seconds: float = 1.0
     extraction_retry_max_seconds: float = 20.0

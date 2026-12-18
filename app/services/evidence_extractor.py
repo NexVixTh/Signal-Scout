@@ -432,7 +432,8 @@ def extract_claims(
     providers = _configured_providers()
     if not providers:
         raise RuntimeError(
-            "No extraction providers are enabled. Configure Ollama or add a provider API key."
+            "No extraction providers are enabled. Configure a provider API key or include "
+            "'ollama' in EXTRACTION_PROVIDER_ORDER."
         )
     if on_provider_status:
         on_provider_status(

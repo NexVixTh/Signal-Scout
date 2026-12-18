@@ -8,8 +8,7 @@ The interface is served by FastAPI using Jinja2, responsive CSS, and vanilla Jav
 
 - Python 3.14 or newer
 - A [Tavily API key](https://tavily.com/) for live web search
-- A local [Ollama](https://ollama.com/) service and a pulled model (default: `llama3.1`)
-- Optional extraction keys from [Google AI Studio](https://aistudio.google.com/apikey), [Groq](https://console.groq.com/keys), or [OpenRouter](https://openrouter.ai/keys) for automatic fallback
+- At least one extraction provider key from [Groq](https://console.groq.com/keys), [OpenRouter](https://openrouter.ai/keys), or [Google AI Studio](https://aistudio.google.com/apikey)
 
 Install dependencies and configure credentials:
 
@@ -18,11 +17,9 @@ python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
 $env:TAVILY_API_KEY = "your-tavily-api-key"
-$env:OLLAMA_MODEL = "llama3.1"
 $env:GEMINI_API_KEY = "your-google-ai-studio-key"
 $env:GROQ_API_KEY = "your-groq-key"
 $env:OPENROUTER_API_KEY = "your-openrouter-key"
-ollama pull llama3.1
 uvicorn app.main:app --reload --log-config log_config.json
 
 ```
@@ -39,7 +36,7 @@ Open [http://127.0.0.1:8000](http://127.0.0.1:8000). Configuration can also be s
 | `EXTRACTION_PROVIDER_TIMEOUT_SECONDS` | `60` | Maximum wait per hosted-provider request before retry or failover |
 | `OLLAMA_NUM_PREDICT` | `2048` | Maximum output tokens, reducing truncated JSON responses |
 | `EXTRACTION_MAX_INPUT_CHARS` | `30000` | Source text sent to each model; all quotes are verified against the full stored source |
-| `EXTRACTION_PROVIDER_ORDER` | `ollama,gemini,groq,openrouter` | Provider failover order |
+| `EXTRACTION_PROVIDER_ORDER` | `groq,openrouter,gemini` | Provider failover order |
 | `EXTRACTION_PROVIDER_RETRIES` | `2` | Retries for timeouts, 429 rate limits, and transient 5xx errors |
 | `EXTRACTION_RETRY_BASE_SECONDS` | `1` | Initial exponential retry delay |
 | `EXTRACTION_RETRY_MAX_SECONDS` | `20` | Maximum retry delay; longer provider `Retry-After` values trigger fallback instead of an early retry |
